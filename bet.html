@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>$BALL ARENA — Bet Placement Flow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@400;500;700&family=Manrope:wght@300;400;500;600;700;800&family=Archivo+Black&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --pitch:#00ff85; --pitch-deep:#00c468; --turf:#0c1a10; --turf-dark:#050b07;
+    --bone:#f4f1e6; --gold:#ffcc33; --crimson:#ff3355; --ice:#6fdcff;
+    --chalk:rgba(255,255,255,0.08); --chalk-strong:rgba(255,255,255,0.16);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{background:var(--turf-dark);color:var(--bone);font-family:'Manrope',sans-serif;min-height:100vh;overflow-x:hidden}
+
+  body::before{
+    content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background:
+      repeating-linear-gradient(90deg,transparent 0,transparent 80px,rgba(0,255,133,0.018) 80px,rgba(0,255,133,0.018) 160px),
+      radial-gradient(ellipse at 20% 0%,rgba(0,255,133,0.10) 0%,transparent 55%),
+      radial-gradient(ellipse at 90% 100%,rgba(255,204,51,0.06) 0%,transparent 50%),
+      linear-gradient(180deg,#050b07 0%,#08110b 100%);
+  }
+
+  /* ============ FLOW NAVIGATOR (top) ============ */
+  .flow-nav{
+    position:sticky;top:0;z-index:50;
+    background:rgba(5,11,7,0.92);backdrop-filter:blur(20px);
+    border-bottom:1px solid var(--chalk);
+    padding:14px 24px;
+    display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+  }
+  .flow-nav .label{
+    font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:0.22em;
+    color:rgba(244,241,230,0.5);text-transform:uppercase;margin-right:6px;
+  }
+  .step-pill{
+    display:flex;align-items:center;gap:8px;cursor:pointer;
+    padding:8px 14px;border:1px solid var(--chalk);border-radius:8px;
+    background:rgba(0,0,0,0.3);transition:all 0.18s;
+    font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.06em;
+    color:rgba(244,241,230,0.55);font-weight:600;
+  }
+  .step-pill:hover{border-color:var(--chalk-strong);color:var(--bone)}
+  .step-pill.active{
+    background:var(--pitch);color:#000;border-color:var(--pitch);
+    box-shadow:0 0 24px -6px rgba(0,255,133,0.55);
+  }
+  .step-pill.done{border-color:rgba(0,255,133,0.4);color:var(--pitch)}
+  .step-pill .num{
+    width:18px;height:18px;border-radius:50%;
+    background:rgba(255,255,255,0.1);
+    display:flex;align-items:center;justify-content:center;
+    font-size:10px;font-weight:700;
+  }
+  .step-pill.active .num{background:rgba(0,0,0,0.2);color:#000}
+  .step-pill.done .num{background:rgba(0,255,133,0.2);color:var(--pitch)}
+  .arrow-sep{color:rgba(244,241,230,0.25);font-size:14px}
+
+  .stage{
+    position:relative;z-index:2;
+    padding:40px 24px;min-height:calc(100vh - 70px);
+    display:flex;align-items:flex-start;justify-content:center;
+  }
+
+  /* hide all screens, only show active */
+  .screen{display:none;width:100%;max-width:1100px}
+  .screen.active{display:block;animation:fade 0.4s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  .screen-title{
+    font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:0.25em;
+    color:var(--pitch);text-transform:uppercase;margin-bottom:8px;
+  }
+  .screen-h{
+    font-family:'Archivo Black',sans-serif;font-size:30px;letter-spacing:-0.02em;
+    color:var(--bone);margin-bottom:6px;
+  }
+  .screen-sub{
+    font-family:'Manrope',sans-serif;font-size:14px;color:rgba(244,241,230,0.55);
+    margin-bottom:28px;
+  }
+
+  /* ============ STEP 1: MARKETS GRID ============ */
+  .markets{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .mkt{
+    background:linear-gradient(180deg,rgba(15,36,24,0.6),rgba(8,17,11,0.6));
+    border:1px solid var(--chalk);border-radius:14px;padding:18px;
+    cursor:pointer;transition:all 0.2s;position:relative;overflow:hidden;
+  }
+  .mkt:hover{transform:translateY(-3px);border-color:rgba(0,255,133,0.4);box-shadow:0 12px 40px -12px rgba(0,255,133,0.2)}
+  .mkt.highlight{
+    border-color:var(--pitch);
+    box-shadow:0 0 0 1px var(--pitch),0 12px 40px -12px rgba(0,255,133,0.4);
+  }
+  .mkt.highlight::before{
+    content:"CLICK TO BET →";position:absolute;top:14px;right:14px;
+    font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.18em;
+    color:var(--pitch);font-weight:700;
+    animation:pulse 1.6s infinite;
+  }
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+  .mkt-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .mkt-cat{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.18em;color:rgba(244,241,230,0.5);text-transform:uppercase;padding:3px 7px;border-radius:4px;background:rgba(255,255,255,0.04)}
+  .mkt-cat.live{color:var(--crimson);background:rgba(255,51,85,0.1)}
+  .mkt-time{font-family:'JetBrains Mono',monospace;font-size:10px;color:rgba(244,241,230,0.5)}
+  .mkt-teams{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .mkt-teams .fl{font-size:24px}
+  .mkt-teams .nm{font-size:14.5px;font-weight:700;letter-spacing:-0.01em}
+  .mkt-teams .vsmini{font-family:'JetBrains Mono',monospace;font-size:9px;color:rgba(244,241,230,0.4)}
+  .mkt-q{font-size:13px;color:rgba(244,241,230,0.75);line-height:1.4;margin-bottom:14px;font-weight:500}
+  .mkt-bars{display:flex;flex-direction:column;gap:7px;margin-bottom:14px}
+  .bar-row{display:flex;align-items:center;gap:8px}
+  .bar-lbl{font-family:'JetBrains Mono',monospace;font-size:10px;color:rgba(244,241,230,0.55);width:38px;font-weight:500}
+  .bar-track{flex:1;height:7px;background:rgba(255,255,255,0.05);border-radius:3px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:3px}
+  .bar-fill.yes{background:linear-gradient(90deg,var(--pitch-deep),var(--pitch))}
+  .bar-fill.no{background:linear-gradient(90deg,#5a1525,var(--crimson))}
+  .bar-val{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--bone);font-weight:700;width:42px;text-align:right}
+  .mkt-foot{display:flex;align-items:center;justify-content:space-between;padding-top:12px;border-top:1px solid var(--chalk)}
+  .mkt-foot .l{font-family:'JetBrains Mono',monospace;font-size:8.5px;color:rgba(244,241,230,0.4);letter-spacing:0.14em;text-transform:uppercase}
+  .mkt-foot .v{font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:0.02em}
+  .mkt-foot .v span{color:var(--pitch);font-size:11px;font-family:'JetBrains Mono',monospace;font-weight:700;margin-left:3px}
+
+  /* ============ STEP 2: BET SLIP MODAL ============ */
+  .modal-wrap{
+    display:flex;align-items:flex-start;justify-content:center;gap:24px;
+  }
+  .ctx-card{
+    flex:0 0 360px;
+    background:linear-gradient(180deg,rgba(15,36,24,0.6),rgba(8,17,11,0.6));
+    border:1px solid var(--chalk);border-radius:16px;padding:22px;
+  }
+  .ctx-card .lbl{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:0.2em;color:rgba(244,241,230,0.45);text-transform:uppercase;margin-bottom:10px}
+  .ctx-match{display:flex;align-items:center;gap:12px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--chalk)}
+  .ctx-match .fl{font-size:32px}
+  .ctx-match .nm{font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:0.02em;line-height:1}
+  .ctx-match .vs{font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(244,241,230,0.4);margin:0 6px}
+  .ctx-q{font-size:15px;color:var(--bone);font-weight:600;line-height:1.4;margin-bottom:16px}
+  .ctx-stats{display:flex;flex-direction:column;gap:10px}
+  .ctx-stat{display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:11px}
+  .ctx-stat .l{color:rgba(244,241,230,0.5);letter-spacing:0.08em}
+  .ctx-stat .v{color:var(--bone);font-weight:700}
+
+  .slip{
+    flex:1;max-width:480px;
+    background:linear-gradient(180deg,#0d1a12,#08110b);
+    border:1px solid var(--pitch);
+    border-radius:16px;padding:24px;
+    box-shadow:0 0 0 1px rgba(0,255,133,0.15),0 24px 60px -20px rgba(0,255,133,0.3);
+  }
+  .slip-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+  .slip-head h3{font-family:'Archivo Black',sans-serif;font-size:18px;letter-spacing:-0.01em}
+  .slip-head .x{
+    width:28px;height:28px;border-radius:6px;cursor:pointer;
+    background:rgba(255,255,255,0.06);
+    display:flex;align-items:center;justify-content:center;
+    color:rgba(244,241,230,0.6);font-size:14px;
+    transition:all 0.15s;
+  }
+  .slip-head .x:hover{background:rgba(255,255,255,0.12);color:var(--bone)}
+
+  .side-toggle{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px}
+  .side-btn{
+    padding:16px 12px;border-radius:10px;cursor:pointer;
+    background:rgba(255,255,255,0.03);border:1px solid var(--chalk);
+    transition:all 0.18s;text-align:left;
+  }
+  .side-btn:hover{background:rgba(255,255,255,0.06)}
+  .side-btn.sel.yes{background:rgba(0,255,133,0.12);border-color:var(--pitch)}
+  .side-btn.sel.no{background:rgba(255,51,85,0.12);border-color:var(--crimson)}
+  .side-btn .side-lbl{
+    font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:0.15em;
+    color:rgba(244,241,230,0.6);text-transform:uppercase;margin-bottom:6px;
+  }
+  .side-btn.sel.yes .side-lbl{color:var(--pitch)}
+  .side-btn.sel.no .side-lbl{color:var(--crimson)}
+  .side-btn .price{font-family:'Bebas Neue',sans-serif;font-size:28px;color:var(--bone);letter-spacing:0.02em;line-height:1}
+  .side-btn .pay{font-family:'JetBrains Mono',monospace;font-size:10px;color:rgba(244,241,230,0.5);margin-top:4px}
+
+  .amt-section{margin-bottom:18px}
+  .amt-row{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .amt-row .lab{
+    font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:0.18em;
+    color:rgba(244,241,230,0.5);text-transform:uppercase;
+  }
+  .amt-row .bal{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(244,241,230,0.6)}
+  .amt-row .bal b{color:var(--pitch);font-weight:700}
+
+  .amt-input-wrap{
+    display:flex;align-items:center;
+    background:rgba(0,0,0,0.4);border:1px solid var(--chalk);border-radius:10px;
+    padding:14px 16px;transition:border-color 0.15s;
+  }
+  .amt-input-wrap:focus-within{border-color:var(--pitch)}
+  .amt-input-wrap input{
+    flex:1;background:transparent;border:none;outline:none;
+    font-family:'Bebas Neue',sans-serif;font-size:32px;color:var(--bone);
+    letter-spacing:0.02em;width:100%;
+  }
+  .amt-input-wrap .tkn{
+    font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--pitch);
+    font-weight:700;letter-spacing:0.08em;
+  }
+
+  .quick-amts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
+  .quick-amts button{
+    background:rgba(255,255,255,0.04);border:1px solid var(--chalk);
+    color:rgba(244,241,230,0.7);padding:7px 4px;border-radius:6px;cursor:pointer;
+    font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;letter-spacing:0.06em;
+    transition:all 0.15s;
+  }
+  .quick-amts button:hover{background:rgba(0,255,133,0.1);border-color:var(--pitch);color:var(--pitch)}
+  .quick-amts button.on{background:var(--pitch);color:#000;border-color:var(--pitch)}
+
+  .receipt{
+    background:rgba(0,0,0,0.4);border:1px dashed var(--chalk-strong);border-radius:10px;
+    padding:14px 16px;margin-bottom:18px;
+  }
+  .receipt-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-family:'JetBrains Mono',monospace;font-size:11px}
+  .receipt-row .l{color:rgba(244,241,230,0.55);letter-spacing:0.06em}
+  .receipt-row .v{color:var(--bone);font-weight:700}
+  .receipt-row.big{padding-top:10px;margin-top:5px;border-top:1px solid var(--chalk)}
+  .receipt-row.big .l{font-size:11px;color:rgba(244,241,230,0.7)}
+  .receipt-row.big .v{font-family:'Bebas Neue',sans-serif;font-size:22px;color:var(--gold);letter-spacing:0.02em}
+
+  .btn-primary{
+    width:100%;background:var(--pitch);color:#000;border:none;
+    padding:16px;border-radius:10px;cursor:pointer;
+    font-family:'Manrope',sans-serif;font-weight:800;font-size:14px;letter-spacing:-0.005em;
+    box-shadow:0 10px 30px -10px rgba(0,255,133,0.6),inset 0 -2px 0 rgba(0,0,0,0.15);
+    display:flex;align-items:center;justify-content:center;gap:10px;
+    transition:transform 0.15s;
+  }
+  .btn-primary:hover{transform:translateY(-1px)}
+
+  /* ============ STEP 3: WALLET APPROVAL ============ */
+  .wallet-stage{display:flex;align-items:center;justify-content:center;width:100%}
+  .wallet-popup{
+    width:380px;
+    background:linear-gradient(180deg,#1a0f2e,#0d0820);
+    border:1px solid rgba(155,108,255,0.4);
+    border-radius:18px;
+    box-shadow:0 30px 80px -20px rgba(0,0,0,0.8),0 0 0 1px rgba(155,108,255,0.2);
+    overflow:hidden;
+  }
+  .phantom-head{
+    background:linear-gradient(135deg,#ab9ff2 0%,#534bb1 100%);
+    padding:14px 20px;display:flex;align-items:center;gap:10px;
+  }
+  .phantom-logo{
+    width:28px;height:28px;border-radius:8px;background:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:16px;
+  }
+  .phantom-head .nm{font-family:'Manrope',sans-serif;font-weight:800;color:#fff;font-size:14px;letter-spacing:0.02em}
+  .phantom-head .net{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:9px;color:rgba(255,255,255,0.8);background:rgba(0,0,0,0.2);padding:3px 8px;border-radius:4px;letter-spacing:0.1em}
+
+  .phantom-body{padding:24px 22px}
+  .phantom-site{display:flex;align-items:center;gap:10px;padding:12px;background:rgba(255,255,255,0.05);border-radius:10px;margin-bottom:18px}
+  .phantom-site .ic{
+    width:34px;height:34px;border-radius:8px;
+    background:radial-gradient(circle at 30% 30%,#fff 18%,#000 18.5% 32%,#fff 32.5%);
+    box-shadow:0 0 0 2px var(--pitch);flex-shrink:0;
+  }
+  .phantom-site .info{flex:1;min-width:0}
+  .phantom-site .info .url{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--bone);font-weight:700}
+  .phantom-site .info .sub{font-family:'JetBrains Mono',monospace;font-size:9.5px;color:rgba(244,241,230,0.5);margin-top:2px;letter-spacing:0.05em}
+  .phantom-site .verified{color:var(--pitch);font-size:11px;font-weight:700}
+
+  .phantom-title{
+    font-family:'Manrope',sans-serif;font-size:18px;font-weight:800;color:#fff;
+    text-align:center;margin-bottom:6px;letter-spacing:-0.01em;
+  }
+  .phantom-sub{
+    font-family:'Manrope',sans-serif;font-size:12px;color:rgba(255,255,255,0.6);
+    text-align:center;margin-bottom:18px;
+  }
+
+  .tx-details{
+    background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.08);
+    border-radius:12px;padding:14px;margin-bottom:18px;
+  }
+  .tx-row{display:flex;justify-content:space-between;align-items:center;padding:7px 0;font-family:'JetBrains Mono',monospace;font-size:11px}
+  .tx-row .l{color:rgba(255,255,255,0.55)}
+  .tx-row .v{color:#fff;font-weight:700}
+  .tx-row .v.amt{color:var(--pitch);font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:0.02em}
+
+  .phantom-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .ph-btn{
+    padding:13px;border-radius:10px;cursor:pointer;border:none;
+    font-family:'Manrope',sans-serif;font-weight:700;font-size:13px;letter-spacing:-0.005em;
+    transition:transform 0.15s;
+  }
+  .ph-btn:hover{transform:translateY(-1px)}
+  .ph-btn.reject{background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.7)}
+  .ph-btn.approve{background:linear-gradient(135deg,#ab9ff2,#534bb1);color:#fff;box-shadow:0 8px 24px -8px rgba(155,108,255,0.6)}
+
+  .wallet-side-note{
+    margin-left:30px;max-width:280px;padding:20px;
+    border-left:2px solid var(--pitch);
+  }
+  .wallet-side-note .nlbl{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--pitch);letter-spacing:0.2em;text-transform:uppercase;margin-bottom:10px}
+  .wallet-side-note p{font-size:13px;color:rgba(244,241,230,0.65);line-height:1.55;margin-bottom:10px}
+  .wallet-side-note p:last-child{margin-bottom:0}
+  .wallet-side-note code{font-family:'JetBrains Mono',monospace;font-size:11px;background:rgba(0,255,133,0.08);color:var(--pitch);padding:2px 6px;border-radius:4px}
+
+  /* ============ STEP 4: SUCCESS ============ */
+  .success-card{
+    max-width:520px;margin:0 auto;text-align:center;
+    background:linear-gradient(180deg,rgba(0,255,133,0.06),rgba(8,17,11,0.6));
+    border:1px solid var(--pitch);border-radius:20px;
+    padding:40px 32px;
+    box-shadow:0 0 0 1px rgba(0,255,133,0.15),0 24px 60px -20px rgba(0,255,133,0.35);
+    position:relative;overflow:hidden;
+  }
+  .success-card::before{
+    content:"";position:absolute;inset:0;
+    background:radial-gradient(circle at 50% -20%,rgba(0,255,133,0.18),transparent 60%);
+    pointer-events:none;
+  }
+  .check-mark{
+    width:80px;height:80px;border-radius:50%;
+    background:var(--pitch);margin:0 auto 18px;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 0 0 8px rgba(0,255,133,0.15),0 0 40px rgba(0,255,133,0.5);
+    position:relative;z-index:1;
+    animation:bounce 0.6s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  @keyframes bounce{0%{transform:scale(0)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+  .check-mark svg{width:40px;height:40px}
+  .success-card h2{
+    font-family:'Archivo Black',sans-serif;font-size:32px;letter-spacing:-0.02em;
+    margin-bottom:6px;position:relative;z-index:1;
+  }
+  .success-card .tag{
+    font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.2em;
+    color:var(--pitch);text-transform:uppercase;margin-bottom:18px;position:relative;z-index:1;
+  }
+  .position-card{
+    background:rgba(0,0,0,0.45);border:1px dashed rgba(255,255,255,0.15);
+    border-radius:12px;padding:18px;margin:22px 0;
+    text-align:left;position:relative;z-index:1;
+  }
+  .pos-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;font-family:'JetBrains Mono',monospace;font-size:11.5px}
+  .pos-row + .pos-row{border-top:1px solid rgba(255,255,255,0.05)}
+  .pos-row .l{color:rgba(244,241,230,0.55);letter-spacing:0.06em}
+  .pos-row .v{color:var(--bone);font-weight:700}
+  .pos-row .v.green{color:var(--pitch)}
+  .pos-row .v.gold{color:var(--gold);font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:0.02em}
+
+  .tx-link{
+    font-family:'JetBrains Mono',monospace;font-size:10.5px;
+    color:rgba(244,241,230,0.5);text-decoration:none;
+    display:inline-flex;align-items:center;gap:6px;padding:8px 0;
+    border-bottom:1px solid rgba(244,241,230,0.15);
+    transition:color 0.15s;
+  }
+  .tx-link:hover{color:var(--pitch)}
+
+  .success-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px;position:relative;z-index:1}
+  .btn-ghost{
+    background:transparent;color:var(--bone);
+    border:1px solid var(--chalk-strong);padding:14px 18px;border-radius:10px;cursor:pointer;
+    font-family:'Manrope',sans-serif;font-weight:700;font-size:13px;
+    transition:border-color 0.15s;
+  }
+  .btn-ghost:hover{border-color:var(--pitch)}
+
+  /* ============ STEP 5: MY BETS ============ */
+  .panel{
+    background:linear-gradient(180deg,rgba(15,36,24,0.55),rgba(8,17,11,0.55));
+    border:1px solid var(--chalk);border-radius:16px;padding:24px;
+  }
+  .panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+  .panel-head h3{font-family:'Archivo Black',sans-serif;font-size:20px;letter-spacing:-0.01em}
+  .new-badge{
+    font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;letter-spacing:0.18em;
+    padding:3px 8px;border-radius:4px;background:var(--pitch);color:#000;
+    margin-left:8px;vertical-align:middle;
+  }
+  .bet-row{
+    display:grid;grid-template-columns:auto 1fr auto auto;gap:14px;align-items:center;
+    padding:14px 0;border-bottom:1px solid var(--chalk);
+  }
+  .bet-row.fresh{
+    background:linear-gradient(90deg,rgba(0,255,133,0.06),transparent);
+    margin:0 -12px;padding:14px 12px;border-radius:8px;
+    border-bottom:1px solid rgba(0,255,133,0.2);
+  }
+  .bet-flag{display:flex;align-items:center;gap:4px;font-size:18px}
+  .bet-info .match{font-size:13px;font-weight:600;letter-spacing:-0.01em}
+  .bet-info .pos{font-family:'JetBrains Mono',monospace;font-size:10px;color:rgba(244,241,230,0.55);margin-top:3px;letter-spacing:0.05em}
+  .bet-info .pos .y{color:var(--pitch);font-weight:700}
+  .bet-info .pos .n{color:var(--crimson);font-weight:700}
+  .bet-pnl{text-align:right;font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:0.02em;line-height:1}
+  .bet-pnl.up{color:var(--pitch)}
+  .bet-pnl.down{color:var(--crimson)}
+  .bet-pnl.neutral{color:rgba(244,241,230,0.4)}
+  .bet-pnl .sub{font-family:'JetBrains Mono',monospace;font-size:9px;color:rgba(244,241,230,0.4);margin-top:3px;letter-spacing:0.1em}
+  .btn-sell{
+    background:rgba(255,255,255,0.04);border:1px solid var(--chalk);
+    color:rgba(244,241,230,0.7);padding:6px 12px;border-radius:6px;cursor:pointer;
+    font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;letter-spacing:0.1em;
+    transition:all 0.15s;
+  }
+  .btn-sell:hover{border-color:var(--gold);color:var(--gold)}
+
+  .restart{
+    display:inline-flex;align-items:center;gap:8px;margin-top:24px;
+    padding:11px 18px;background:transparent;color:var(--pitch);
+    border:1px solid var(--pitch);border-radius:8px;cursor:pointer;
+    font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;letter-spacing:0.12em;
+    transition:all 0.15s;
+  }
+  .restart:hover{background:var(--pitch);color:#000}
+
+  /* Mobile */
+  @media (max-width:900px){
+    .markets{grid-template-columns:1fr 1fr}
+    .modal-wrap{flex-direction:column;align-items:center}
+    .ctx-card{flex:none;width:100%;max-width:480px}
+    .wallet-stage{flex-direction:column;gap:20px}
+    .wallet-side-note{margin-left:0;max-width:380px;border-left:none;border-top:2px solid var(--pitch);padding-top:18px}
+  }
+  @media (max-width:600px){
+    .markets{grid-template-columns:1fr}
+    .flow-nav{padding:10px 14px;gap:6px}
+    .step-pill{padding:6px 10px;font-size:10px}
+    .arrow-sep{display:none}
+    .step-pill .num{width:16px;height:16px;font-size:9px}
+    .step-pill span:not(.num){display:none}
+    .stage{padding:24px 14px}
+    .screen-h{font-size:22px}
+  }
+</style>
+</head>
+<body>
+
+  <!-- ===== Flow navigator ===== -->
+  <div class="flow-nav">
+    <span class="label">FLOW</span>
+    <div class="step-pill active" data-go="1"><span class="num">1</span> <span>BROWSE</span></div>
+    <span class="arrow-sep">→</span>
+    <div class="step-pill" data-go="2"><span class="num">2</span> <span>BET SLIP</span></div>
+    <span class="arrow-sep">→</span>
+    <div class="step-pill" data-go="3"><span class="num">3</span> <span>APPROVE</span></div>
+    <span class="arrow-sep">→</span>
+    <div class="step-pill" data-go="4"><span class="num">4</span> <span>CONFIRMED</span></div>
+    <span class="arrow-sep">→</span>
+    <div class="step-pill" data-go="5"><span class="num">5</span> <span>MY BETS</span></div>
+  </div>
+
+  <div class="stage">
+
+    <!-- =========== SCREEN 1: BROWSE =========== -->
+    <section class="screen active" data-screen="1">
+      <div class="screen-title">STEP 1 OF 5</div>
+      <h1 class="screen-h">Pick a market</h1>
+      <p class="screen-sub">Click the highlighted Brazil vs Argentina card to start placing a bet.</p>
+
+      <div class="markets">
+        <article class="mkt highlight" data-go="2">
+          <div class="mkt-head">
+            <span class="mkt-cat">WINNER</span>
+            <span class="mkt-time">⏱ 18h 22m</span>
+          </div>
+          <div class="mkt-teams">
+            <span class="fl">🇧🇷</span><span class="nm">BRA</span>
+            <span class="vsmini">VS</span>
+            <span class="fl">🇦🇷</span><span class="nm">ARG</span>
+          </div>
+          <div class="mkt-q">Will Brazil beat Argentina?</div>
+          <div class="mkt-bars">
+            <div class="bar-row"><span class="bar-lbl">YES</span><div class="bar-track"><div class="bar-fill yes" style="width:47%"></div></div><span class="bar-val">47¢</span></div>
+            <div class="bar-row"><span class="bar-lbl">NO</span><div class="bar-track"><div class="bar-fill no" style="width:53%"></div></div><span class="bar-val">53¢</span></div>
+          </div>
+          <div class="mkt-foot">
+            <div><div class="l">VOLUME</div><div class="v">847K<span>$BALL</span></div></div>
+            <div><div class="l">TRADERS</div><div class="v">2,184</div></div>
+          </div>
+        </article>
+
+        <article class="mkt">
+          <div class="mkt-head">
+            <span class="mkt-cat live">● LIVE · 67'</span>
+            <span class="mkt-time">⏱ 23m left</span>
+          </div>
+          <div class="mkt-teams">
+            <span class="fl">🇫🇷</span><span class="nm">FRA</span>
+            <span class="vsmini">VS</span>
+            <span class="fl">🇩🇪</span><span class="nm">GER</span>
+          </div>
+          <div class="mkt-q">Will Mbappé score before full-time?</div>
+          <div class="mkt-bars">
+            <div class="bar-row"><span class="bar-lbl">YES</span><div class="bar-track"><div class="bar-fill yes" style="width:64%"></div></div><span class="bar-val">64¢</span></div>
+            <div class="bar-row"><span class="bar-lbl">NO</span><div class="bar-track"><div class="bar-fill no" style="width:36%"></div></div><span class="bar-val">36¢</span></div>
+          </div>
+          <div class="mkt-foot">
+            <div><div class="l">VOLUME</div><div class="v">218K<span>$BALL</span></div></div>
+            <div><div class="l">TRADERS</div><div class="v">812</div></div>
+          </div>
+        </article>
+
+        <article class="mkt">
+          <div class="mkt-head">
+            <span class="mkt-cat">PLAYER PROP</span>
+            <span class="mkt-time">⏱ 2d 4h</span>
+          </div>
+          <div class="mkt-teams">
+            <span class="fl">🏴󠁧󠁢󠁥󠁮󠁧󠁿</span><span class="nm">ENG</span>
+            <span class="vsmini">VS</span>
+            <span class="fl">🇪🇸</span><span class="nm">ESP</span>
+          </div>
+          <div class="mkt-q">Will Bellingham assist or score?</div>
+          <div class="mkt-bars">
+            <div class="bar-row"><span class="bar-lbl">YES</span><div class="bar-track"><div class="bar-fill yes" style="width:71%"></div></div><span class="bar-val">71¢</span></div>
+            <div class="bar-row"><span class="bar-lbl">NO</span><div class="bar-track"><div class="bar-fill no" style="width:29%"></div></div><span class="bar-val">29¢</span></div>
+          </div>
+          <div class="mkt-foot">
+            <div><div class="l">VOLUME</div><div class="v">94K<span>$BALL</span></div></div>
+            <div><div class="l">TRADERS</div><div class="v">341</div></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- =========== SCREEN 2: BET SLIP =========== -->
+    <section class="screen" data-screen="2">
+      <div class="screen-title">STEP 2 OF 5</div>
+      <h1 class="screen-h">Build your bet</h1>
+      <p class="screen-sub">Pick a side, set the amount, see your potential payout. Hit "Approve in Wallet" to continue.</p>
+
+      <div class="modal-wrap">
+        <!-- Context card -->
+        <div class="ctx-card">
+          <div class="lbl">MARKET DETAIL</div>
+          <div class="ctx-match">
+            <span class="fl">🇧🇷</span>
+            <span class="nm">BRA</span>
+            <span class="vs">VS</span>
+            <span class="fl">🇦🇷</span>
+            <span class="nm">ARG</span>
+          </div>
+          <div class="ctx-q">Will Brazil beat Argentina?</div>
+          <div class="ctx-stats">
+            <div class="ctx-stat"><span class="l">KICKOFF</span><span class="v">18H 22M</span></div>
+            <div class="ctx-stat"><span class="l">VENUE</span><span class="v">LUSAIL · QAT</span></div>
+            <div class="ctx-stat"><span class="l">VOLUME</span><span class="v">847K $BALL</span></div>
+            <div class="ctx-stat"><span class="l">RESOLUTION</span><span class="v">CHAINLINK ORACLE</span></div>
+            <div class="ctx-stat"><span class="l">FEE</span><span class="v">2.0%</span></div>
+          </div>
+        </div>
+
+        <!-- Bet slip -->
+        <div class="slip">
+          <div class="slip-head">
+            <h3>PLACE BET</h3>
+            <div class="x" data-go="1">✕</div>
+          </div>
+
+          <div class="side-toggle">
+            <div class="side-btn yes sel" id="sideYes">
+              <div class="side-lbl">YES · BRAZIL WINS</div>
+              <div class="price">47¢</div>
+              <div class="pay">Pays 2.13× if correct</div>
+            </div>
+            <div class="side-btn no" id="sideNo">
+              <div class="side-lbl">NO · ARGENTINA / DRAW</div>
+              <div class="price">53¢</div>
+              <div class="pay">Pays 1.89× if correct</div>
+            </div>
+          </div>
+
+          <div class="amt-section">
+            <div class="amt-row">
+              <span class="lab">Amount</span>
+              <span class="bal">BALANCE <b>8,420.51 $BALL</b></span>
+            </div>
+            <div class="amt-input-wrap">
+              <input id="amt" type="text" value="500" />
+              <span class="tkn">$BALL</span>
+            </div>
+            <div class="quick-amts">
+              <button data-amt="100">100</button>
+              <button data-amt="500" class="on">500</button>
+              <button data-amt="1000">1K</button>
+              <button data-amt="2500">2.5K</button>
+              <button data-amt="max">MAX</button>
+            </div>
+          </div>
+
+          <div class="receipt">
+            <div class="receipt-row"><span class="l">STAKE</span><span class="v" id="rStake">500 $BALL</span></div>
+            <div class="receipt-row"><span class="l">SHARES BOUGHT</span><span class="v" id="rShares">1,063.83</span></div>
+            <div class="receipt-row"><span class="l">PROTOCOL FEE (2%)</span><span class="v">10 $BALL</span></div>
+            <div class="receipt-row big"><span class="l">MAX PAYOUT IF WIN</span><span class="v" id="rPay">+ 1,063 $BALL</span></div>
+          </div>
+
+          <button class="btn-primary" data-go="3">
+            APPROVE IN WALLET <span>→</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========== SCREEN 3: WALLET APPROVAL =========== -->
+    <section class="screen" data-screen="3">
+      <div class="screen-title">STEP 3 OF 5</div>
+      <h1 class="screen-h">Sign the transaction</h1>
+      <p class="screen-sub">Phantom pops up with the transaction details. The user reviews and approves.</p>
+
+      <div class="wallet-stage">
+        <div class="wallet-popup">
+          <div class="phantom-head">
+            <div class="phantom-logo">👻</div>
+            <div class="nm">Phantom</div>
+            <div class="net">SOLANA · MAINNET</div>
+          </div>
+          <div class="phantom-body">
+            <div class="phantom-site">
+              <div class="ic"></div>
+              <div class="info">
+                <div class="url">ball-arena.xyz</div>
+                <div class="sub">CONNECTED · 7xKqW...j92F</div>
+              </div>
+              <div class="verified">✓</div>
+            </div>
+
+            <div class="phantom-title">Approve Transaction</div>
+            <div class="phantom-sub">$BALL Arena wants to place a bet</div>
+
+            <div class="tx-details">
+              <div class="tx-row"><span class="l">ACTION</span><span class="v">BUY YES SHARES</span></div>
+              <div class="tx-row"><span class="l">MARKET</span><span class="v">BRA vs ARG</span></div>
+              <div class="tx-row"><span class="l">AMOUNT</span><span class="v amt">500 $BALL</span></div>
+              <div class="tx-row"><span class="l">NETWORK FEE</span><span class="v">~ 0.00021 SOL</span></div>
+            </div>
+
+            <div class="phantom-actions">
+              <button class="ph-btn reject" data-go="2">Reject</button>
+              <button class="ph-btn approve" data-go="4">Approve</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="wallet-side-note">
+          <div class="nlbl">↑ WHAT'S HAPPENING</div>
+          <p>Phantom shows the user exactly what they're signing — the program ID, token amount, and recipient.</p>
+          <p>On approval, <code>500 $BALL</code> moves from the user's wallet to the market escrow on Solana. The transaction settles in ~1 second.</p>
+          <p>Click <b>Approve</b> to continue, or <b>Reject</b> to go back.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========== SCREEN 4: SUCCESS =========== -->
+    <section class="screen" data-screen="4">
+      <div class="screen-title">STEP 4 OF 5</div>
+      <h1 class="screen-h">Bet confirmed on-chain</h1>
+      <p class="screen-sub">The transaction settled in 0.8 seconds. The position is now live in the user's portfolio.</p>
+
+      <div class="success-card">
+        <div class="check-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="5 12 10 17 19 7"/>
+          </svg>
+        </div>
+        <div class="tag">POSITION OPENED</div>
+        <h2>+1,063 $BALL upside</h2>
+
+        <div class="position-card">
+          <div class="pos-row"><span class="l">MARKET</span><span class="v">BRA vs ARG · Winner</span></div>
+          <div class="pos-row"><span class="l">POSITION</span><span class="v"><span style="color:var(--pitch)">YES</span> · BRAZIL</span></div>
+          <div class="pos-row"><span class="l">ENTRY PRICE</span><span class="v">0.47</span></div>
+          <div class="pos-row"><span class="l">STAKE</span><span class="v">500 $BALL</span></div>
+          <div class="pos-row"><span class="l">SHARES</span><span class="v">1,063.83</span></div>
+          <div class="pos-row"><span class="l">MAX PAYOUT</span><span class="v gold">+1,063 $BALL</span></div>
+        </div>
+
+        <a href="#" class="tx-link">⛓ View on Solscan · 4xK...zT9p ↗</a>
+
+        <div class="success-actions">
+          <button class="btn-ghost" data-go="1">PLACE ANOTHER</button>
+          <button class="btn-primary" data-go="5" style="padding:14px;font-size:13px">VIEW MY BETS →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========== SCREEN 5: MY BETS =========== -->
+    <section class="screen" data-screen="5">
+      <div class="screen-title">STEP 5 OF 5</div>
+      <h1 class="screen-h">Live in your portfolio</h1>
+      <p class="screen-sub">The new bet shows up at the top with a fresh badge. Track P&L live, sell anytime before resolution.</p>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>MY ACTIVE BETS <span class="new-badge">+1 NEW</span></h3>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(244,241,230,0.5)">
+            TOTAL EXPOSURE · <b style="color:var(--bone)">3,150 $BALL</b>
+          </div>
+        </div>
+
+        <div class="bet-row fresh">
+          <div class="bet-flag">🇧🇷 🇦🇷</div>
+          <div class="bet-info">
+            <div class="match">Brazil to win vs Argentina</div>
+            <div class="pos">POS <span class="y">YES</span> · 500 $BALL @ 0.47 · just now</div>
+          </div>
+          <div class="bet-pnl neutral">+0 <div class="sub">$BALL</div></div>
+          <button class="btn-sell">SELL</button>
+        </div>
+
+        <div class="bet-row">
+          <div class="bet-flag">🇫🇷 🇩🇪</div>
+          <div class="bet-info">
+            <div class="match">Mbappé to score before FT</div>
+            <div class="pos">POS <span class="y">YES</span> · 1,000 $BALL @ 0.52</div>
+          </div>
+          <div class="bet-pnl up">+243 <div class="sub">$BALL</div></div>
+          <button class="btn-sell">SELL</button>
+        </div>
+
+        <div class="bet-row">
+          <div class="bet-flag">🇵🇹 🇳🇱</div>
+          <div class="bet-info">
+            <div class="match">Over 2.5 goals — POR vs NED</div>
+            <div class="pos">POS <span class="n">NO</span> · 800 $BALL @ 0.41</div>
+          </div>
+          <div class="bet-pnl down">−96 <div class="sub">$BALL</div></div>
+          <button class="btn-sell">SELL</button>
+        </div>
+
+        <div class="bet-row">
+          <div class="bet-flag">🇳🇴</div>
+          <div class="bet-info">
+            <div class="match">Haaland hat-trick this week</div>
+            <div class="pos">POS <span class="y">YES</span> · 250 $BALL @ 0.18</div>
+          </div>
+          <div class="bet-pnl up">+38 <div class="sub">$BALL</div></div>
+          <button class="btn-sell">SELL</button>
+        </div>
+
+        <div class="bet-row">
+          <div class="bet-flag">🏴󠁧󠁢󠁥󠁮󠁧󠁿 🇪🇸</div>
+          <div class="bet-info">
+            <div class="match">Bellingham scores or assists</div>
+            <div class="pos">POS <span class="y">YES</span> · 600 $BALL @ 0.68</div>
+          </div>
+          <div class="bet-pnl up">+22 <div class="sub">$BALL</div></div>
+          <button class="btn-sell">SELL</button>
+        </div>
+      </div>
+
+      <button class="restart" data-go="1">⟲ RESTART FLOW</button>
+    </section>
+
+  </div>
+
+<script>
+  const screens = document.querySelectorAll('.screen');
+  const pills = document.querySelectorAll('.step-pill');
+
+  function go(step){
+    step = String(step);
+    screens.forEach(s => s.classList.toggle('active', s.dataset.screen === step));
+    pills.forEach(p => {
+      p.classList.remove('active','done');
+      const n = p.dataset.go;
+      if(n === step) p.classList.add('active');
+      else if(parseInt(n) < parseInt(step)) p.classList.add('done');
+    });
+    window.scrollTo({top:0, behavior:'smooth'});
+  }
+
+  // Wire any element with data-go
+  document.body.addEventListener('click', e => {
+    const t = e.target.closest('[data-go]');
+    if(t) go(t.dataset.go);
+  });
+
+  // Side toggle in slip
+  const sideYes = document.getElementById('sideYes');
+  const sideNo  = document.getElementById('sideNo');
+  let selectedSide = 'yes';
+  let price = { yes: 0.47, no: 0.53 };
+
+  sideYes.addEventListener('click', () => {
+    sideYes.classList.add('sel'); sideNo.classList.remove('sel');
+    selectedSide = 'yes';
+    updateReceipt();
+  });
+  sideNo.addEventListener('click', () => {
+    sideNo.classList.add('sel'); sideYes.classList.remove('sel');
+    selectedSide = 'no';
+    updateReceipt();
+  });
+
+  // Amount + quick amounts
+  const amtInput = document.getElementById('amt');
+  const quickBtns = document.querySelectorAll('.quick-amts button');
+  const balance = 8420.51;
+
+  quickBtns.forEach(b => {
+    b.addEventListener('click', () => {
+      quickBtns.forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+      const v = b.dataset.amt;
+      amtInput.value = v === 'max' ? Math.floor(balance) : v;
+      updateReceipt();
+    });
+  });
+  amtInput.addEventListener('input', () => {
+    quickBtns.forEach(x => x.classList.remove('on'));
+    updateReceipt();
+  });
+
+  function updateReceipt(){
+    const amt = parseFloat(amtInput.value) || 0;
+    const p = price[selectedSide];
+    const fee = amt * 0.02;
+    const stakeAfterFee = amt - fee;
+    const shares = p > 0 ? stakeAfterFee / p : 0;
+    const maxPay = Math.round(shares - amt);
+
+    document.getElementById('rStake').textContent  = `${amt.toLocaleString()} $BALL`;
+    document.getElementById('rShares').textContent = shares.toFixed(2);
+    document.getElementById('rPay').textContent    = `+ ${maxPay.toLocaleString()} $BALL`;
+  }
+  updateReceipt();
+</script>
+</body>
+</html>

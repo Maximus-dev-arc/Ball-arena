@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ball-arena.xyz/sitemap.xml

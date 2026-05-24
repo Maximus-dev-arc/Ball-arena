@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>$BALL ARENA — Predict. Win. On-Chain.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@400;500;700&family=Manrope:wght@300;400;500;600;700;800&family=Archivo+Black&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --pitch: #00ff85;
+    --pitch-deep: #00c468;
+    --turf: #0c1a10;
+    --turf-dark: #050b07;
+    --turf-mid: #0f2418;
+    --bone: #f4f1e6;
+    --gold: #ffcc33;
+    --gold-deep: #d99b00;
+    --crimson: #ff3355;
+    --ice: #6fdcff;
+    --chalk: rgba(255,255,255,0.08);
+    --chalk-strong: rgba(255,255,255,0.16);
+    --grid-line: rgba(0,255,133,0.06);
+  }
+
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{background:var(--turf-dark);color:var(--bone);font-family:'Manrope',sans-serif;overflow-x:hidden}
+
+  /* PITCH BACKGROUND — subtle field stripes + radial glow + grain */
+  body::before{
+    content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background:
+      repeating-linear-gradient(90deg, transparent 0, transparent 80px, rgba(0,255,133,0.018) 80px, rgba(0,255,133,0.018) 160px),
+      radial-gradient(ellipse at 20% 0%, rgba(0,255,133,0.10) 0%, transparent 55%),
+      radial-gradient(ellipse at 90% 100%, rgba(255,204,51,0.06) 0%, transparent 50%),
+      linear-gradient(180deg, #050b07 0%, #08110b 100%);
+  }
+  body::after{
+    content:"";position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0.5;
+    background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  .app{position:relative;z-index:2;display:grid;grid-template-columns:280px 1fr;min-height:100vh}
+
+  /* ============ SIDEBAR ============ */
+  aside{
+    position:sticky;top:0;height:100vh;
+    border-right:1px solid var(--chalk);
+    background:linear-gradient(180deg, rgba(8,17,11,0.85) 0%, rgba(5,11,7,0.92) 100%);
+    backdrop-filter:blur(20px);
+    display:flex;flex-direction:column;
+    padding:24px 18px;
+  }
+
+  .brand{display:flex;align-items:center;gap:10px;padding:6px 8px;margin-bottom:6px}
+  .brand-mark{
+    width:42px;height:42px;border-radius:50%;
+    background:radial-gradient(circle at 30% 30%, #fff 0%, #fff 18%, #000 18.5%, #000 32%, #fff 32.5%);
+    box-shadow:0 0 0 2px var(--pitch), 0 0 24px rgba(0,255,133,0.55), inset -6px -8px 14px rgba(0,0,0,0.45);
+    position:relative;flex-shrink:0;
+    animation:spin 14s linear infinite;
+  }
+  .brand-mark::before{
+    content:"";position:absolute;inset:6px;border-radius:50%;
+    background:
+      radial-gradient(circle at 50% 20%, #000 0 8%, transparent 8.5%),
+      radial-gradient(circle at 20% 65%, #000 0 8%, transparent 8.5%),
+      radial-gradient(circle at 80% 65%, #000 0 8%, transparent 8.5%);
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .brand-text{display:flex;flex-direction:column;line-height:0.95}
+  .brand-text .one{font-family:'Archivo Black',sans-serif;font-size:22px;letter-spacing:-0.02em}
+  .brand-text .one span{color:var(--pitch)}
+  .brand-text .two{font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:0.28em;color:rgba(244,241,230,0.45);margin-top:3px}
+
+  .price-pill{
+    margin:18px 4px 24px;padding:14px 16px;
+    border:1px solid var(--chalk);border-radius:14px;
+    background:linear-gradient(135deg, rgba(0,255,133,0.08), rgba(0,0,0,0));
+    position:relative;overflow:hidden;
+  }
+  .price-pill::before{
+    content:"LIVE";position:absolute;top:10px;right:12px;
+    font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:700;letter-spacing:0.2em;
+    color:var(--crimson);
+  }
+  .price-pill::after{
+    content:"";position:absolute;top:13px;right:42px;width:6px;height:6px;border-radius:50%;
+    background:var(--crimson);box-shadow:0 0 8px var(--crimson);
+    animation:pulse 1.4s infinite;
+  }
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+  .price-pill .label{font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:0.22em;color:rgba(244,241,230,0.5);text-transform:uppercase}
+  .price-pill .val{font-family:'Bebas Neue',sans-serif;font-size:32px;letter-spacing:0.02em;line-height:1;margin-top:4px;color:var(--bone)}
+  .price-pill .chg{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--pitch);font-weight:700;margin-top:4px}
+
+  nav{display:flex;flex-direction:column;gap:2px;flex:1}
+  nav a{
+    display:flex;align-items:center;gap:12px;
+    padding:11px 14px;border-radius:10px;
+    color:rgba(244,241,230,0.65);text-decoration:none;
+    font-size:13.5px;font-weight:500;letter-spacing:-0.005em;
+    transition:all 0.18s ease;
+    position:relative;
+  }
+  nav a:hover{background:rgba(255,255,255,0.04);color:var(--bone)}
+  nav a.active{
+    background:linear-gradient(90deg, rgba(0,255,133,0.14), rgba(0,255,133,0));
+    color:var(--bone);
+  }
+  nav a.active::before{
+    content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);
+    width:3px;height:22px;background:var(--pitch);border-radius:0 3px 3px 0;
+    box-shadow:0 0 12px var(--pitch);
+  }
+  nav a .ico{
+    width:18px;height:18px;display:flex;align-items:center;justify-content:center;
+    color:rgba(244,241,230,0.7);
+  }
+  nav a.active .ico{color:var(--pitch)}
+  nav a .badge{
+    margin-left:auto;font-family:'JetBrains Mono',monospace;
+    font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;
+    background:var(--crimson);color:#fff;letter-spacing:0.1em;
+  }
+  nav a .count{
+    margin-left:auto;font-family:'JetBrains Mono',monospace;
+    font-size:10px;color:rgba(244,241,230,0.4);
+  }
+
+  .nav-divider{
+    height:1px;background:var(--chalk);margin:14px 8px;
+  }
+
+  .wallet-card{
+    margin-top:auto;padding:14px;
+    border:1px solid var(--chalk);border-radius:12px;
+    background:rgba(0,0,0,0.3);
+    display:flex;align-items:center;gap:10px;
+  }
+  .wallet-dot{
+    width:8px;height:8px;border-radius:50%;background:var(--pitch);
+    box-shadow:0 0 8px var(--pitch);flex-shrink:0;
+  }
+  .wallet-info{flex:1;min-width:0}
+  .wallet-info .addr{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--bone);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wallet-info .net{font-family:'JetBrains Mono',monospace;font-size:9px;color:rgba(244,241,230,0.45);letter-spacing:0.1em;margin-top:2px}
+
+  /* ============ MAIN ============ */
+  main{padding:24px 32px 48px;min-width:0;max-width:1400px}
+
+  .topbar{
+    display:flex;align-items:center;gap:16px;margin-bottom:24px;
+  }
+  .search{
+    flex:1;max-width:420px;position:relative;
+  }
+  .search input{
+    width:100%;background:rgba(0,0,0,0.35);border:1px solid var(--chalk);
+    border-radius:10px;padding:11px 14px 11px 38px;
+    color:var(--bone);font-family:'Manrope',sans-serif;font-size:13px;
+    outline:none;transition:border-color 0.2s;
+  }
+  .search input:focus{border-color:var(--pitch)}
+  .search input::placeholder{color:rgba(244,241,230,0.35)}
+  .search::before{
+    content:"";position:absolute;left:14px;top:50%;transform:translateY(-50%);
+    width:14px;height:14px;border:1.5px solid rgba(244,241,230,0.4);border-radius:50%;
+  }
+  .search::after{
+    content:"";position:absolute;left:24px;top:24px;width:6px;height:1.5px;
+    background:rgba(244,241,230,0.4);transform:rotate(45deg);
+  }
+
+  .top-stat{
+    display:flex;align-items:baseline;gap:6px;
+    padding:8px 14px;border:1px solid var(--chalk);border-radius:8px;
+    background:rgba(0,0,0,0.25);
+  }
+  .top-stat .lbl{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.15em;color:rgba(244,241,230,0.45);text-transform:uppercase}
+  .top-stat .num{font-family:'Bebas Neue',sans-serif;font-size:18px;color:var(--bone);letter-spacing:0.02em}
+  .top-stat .num.green{color:var(--pitch)}
+
+  .btn-connect{
+    margin-left:auto;display:flex;align-items:center;gap:8px;
+    background:var(--pitch);color:#000;border:none;
+    padding:11px 18px;border-radius:10px;
+    font-family:'Manrope',sans-serif;font-weight:800;font-size:13px;
+    cursor:pointer;letter-spacing:-0.01em;
+    box-shadow:0 8px 24px -8px rgba(0,255,133,0.6), inset 0 -2px 0 rgba(0,0,0,0.15);
+    transition:transform 0.15s, box-shadow 0.15s;
+  }
+  .btn-connect:hover{transform:translateY(-1px);box-shadow:0 12px 32px -8px rgba(0,255,133,0.75), inset 0 -2px 0 rgba(0,0,0,0.15)}
+  .btn-connect .dot{width:6px;height:6px;border-radius:50%;background:#000}
+
+  /* ===== HERO MATCH BANNER ===== */
+  .hero{
+    position:relative;border-radius:20px;overflow:hidden;
+    background:
+      linear-gradient(135deg, rgba(0,255,133,0.12) 0%, transparent 40%),
+      linear-gradient(225deg, rgba(255,51,85,0.12) 0%, transparent 40%),
+      radial-gradient(ellipse at 50% 100%, rgba(0,255,133,0.20) 0%, transparent 60%),
+      #08120b;
+    border:1px solid var(--chalk);
+    padding:34px 36px;
+    margin-bottom:28px;
+  }
+  /* pitch markings background */
+  .hero::before{
+    content:"";position:absolute;inset:0;opacity:0.18;pointer-events:none;
+    background-image:
+      radial-gradient(circle at 50% 50%, transparent 88px, rgba(0,255,133,0.5) 88px, rgba(0,255,133,0.5) 90px, transparent 90px),
+      linear-gradient(90deg, transparent 49.85%, rgba(0,255,133,0.5) 49.85%, rgba(0,255,133,0.5) 50.15%, transparent 50.15%);
+  }
+  .hero-tag{
+    display:inline-flex;align-items:center;gap:8px;
+    font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:0.25em;
+    color:var(--crimson);font-weight:700;
+    padding:5px 10px;border-radius:4px;
+    background:rgba(255,51,85,0.12);border:1px solid rgba(255,51,85,0.3);
+    position:relative;z-index:2;
+  }
+  .hero-tag .blink{width:6px;height:6px;border-radius:50%;background:var(--crimson);animation:pulse 1s infinite}
+
+  .matchup{
+    display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:24px;
+    margin:24px 0 28px;position:relative;z-index:2;
+  }
+  .team{display:flex;align-items:center;gap:18px}
+  .team.right{justify-content:flex-end}
+  .flag{
+    width:74px;height:74px;border-radius:14px;display:flex;align-items:center;justify-content:center;
+    font-size:46px;line-height:1;
+    background:rgba(0,0,0,0.4);border:1px solid var(--chalk-strong);
+    box-shadow:0 8px 32px -8px rgba(0,0,0,0.6);
+  }
+  .team .meta .name{
+    font-family:'Bebas Neue',sans-serif;font-size:44px;letter-spacing:0.01em;line-height:0.95;color:var(--bone);
+  }
+  .team .meta .rank{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:0.15em;color:rgba(244,241,230,0.45);margin-top:6px;text-transform:uppercase}
+  .team.right .meta{text-align:right}
+
+  .vs{
+    display:flex;flex-direction:column;align-items:center;gap:8px;
+  }
+  .vs .v{
+    font-family:'Archivo Black',sans-serif;font-size:34px;color:var(--pitch);
+    text-shadow:0 0 24px rgba(0,255,133,0.5);
+  }
+  .vs .stage{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.22em;color:rgba(244,241,230,0.5);text-transform:uppercase}
+
+  .odds-row{
+    display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;
+    margin-bottom:20px;position:relative;z-index:2;
+  }
+  .odd-card{
+    padding:14px 16px;border-radius:12px;
+    background:rgba(0,0,0,0.4);border:1px solid var(--chalk);
+    cursor:pointer;transition:all 0.18s ease;
+    display:flex;align-items:center;justify-content:space-between;
+  }
+  .odd-card:hover{border-color:var(--pitch);background:rgba(0,255,133,0.06)}
+  .odd-card .side{display:flex;flex-direction:column;gap:2px}
+  .odd-card .who{font-family:'Manrope',sans-serif;font-size:11px;font-weight:600;color:rgba(244,241,230,0.65);letter-spacing:0.02em}
+  .odd-card .pct{font-family:'Bebas Neue',sans-serif;font-size:26px;letter-spacing:0.02em;color:var(--bone)}
+  .odd-card .pct.green{color:var(--pitch)}
+  .odd-card .pct.gold{color:var(--gold)}
+  .odd-card .pct.ice{color:var(--ice)}
+  .odd-card .pay{font-family:'JetBrains Mono',monospace;font-size:10px;color:rgba(244,241,230,0.45);text-align:right}
+  .odd-card .pay b{display:block;color:var(--bone);font-size:13px;margin-top:2px}
+
+  .hero-actions{
+    display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+    position:relative;z-index:2;
+  }
+  .btn-primary{
+    background:var(--pitch);color:#000;border:none;
+    padding:14px 26px;border-radius:10px;
+    font-family:'Manrope',sans-serif;font-weight:800;font-size:14px;
+    cursor:pointer;letter-spacing:-0.005em;
+    box-shadow:0 10px 30px -10px rgba(0,255,133,0.6), inset 0 -2px 0 rgba(0,0,0,0.15);
+    display:flex;align-items:center;gap:10px;
+    transition:transform 0.15s;
+  }
+  .btn-primary:hover{transform:translateY(-1px)}
+  .btn-primary .arrow{transition:transform 0.2s}
+  .btn-primary:hover .arrow{transform:translateX(3px)}
+  .btn-ghost{
+    background:transparent;color:var(--bone);
+    border:1px solid var(--chalk-strong);padding:14px 22px;border-radius:10px;
+    font-family:'Manrope',sans-serif;font-weight:600;font-size:13px;
+    cursor:pointer;transition:border-color 0.18s;
+  }
+  .btn-ghost:hover{border-color:var(--pitch)}
+
+  .hero-meta{margin-left:auto;display:flex;gap:24px;align-items:center}
+  .hero-meta .m{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+  .hero-meta .m .l{font-family:'JetBrains Mono',monospace;font-size:9px;color:rgba(244,241,230,0.4);letter-spacing:0.18em;text-transform:uppercase}
+  .hero-meta .m .v{font-family:'Bebas Neue',sans-serif;font-size:24px;color:var(--bone);letter-spacing:0.02em}
+  .hero-meta .m .v.gold{color:var(--gold)}
+
+  /* ===== SECTION HEADERS ===== */
+  .section-head{
+    display:flex;align-items:flex-end;justify-content:space-between;
+    margin:36px 0 18px;
+  }
+  .section-head h2{
+    font-family:'Archivo Black',sans-serif;
+    font-size:28px;letter-spacing:-0.015em;color:var(--bone);
+    display:flex;align-items:center;gap:14px;
+  }
+  .section-head h2::before{
+    content:"";display:inline-block;width:8px;height:24px;
+    background:var(--pitch);border-radius:2px;
+    box-shadow:0 0 12px rgba(0,255,133,0.6);
+  }
+  .section-head .sub{
+    font-family:'JetBrains Mono',monospace;font-size:11px;color:rgba(244,241,230,0.5);letter-spacing:0.12em;text-transform:uppercase;
+  }
+  .filters{display:flex;gap:6px}
+  .filters button{
+    background:transparent;border:1px solid var(--chalk);
+    color:rgba(244,241,230,0.6);padding:7px 14px;border-radius:7px;
+    font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:0.12em;
+    cursor:pointer;transition:all 0.15s;text-transform:uppercase;font-weight:500;
+  }
+  .filters button:hover{color:var(--bone);border-color:var(--chalk-strong)}
+  .filters button.on{background:var(--pitch);color:#000;border-color:var(--pitch);font-weight:700}
+
+  /* ===== LIVE MARKETS GRID ===== */
+  .markets{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .mkt{
+    background:linear-gradient(180deg, rgba(15,36,24,0.6), rgba(8,17,11,0.6));
+    border:1px solid var(--chalk);
+    border-radius:14px;padding:18px;
+    position:relative;overflow:hidden;
+    transition:transform 0.2s, border-color 0.2s;
+  }
+  .mkt:hover{transform:translateY(-3px);border-color:rgba(0,255,133,0.35)}
+  .mkt::before{
+    content:"";position:absolute;top:0;left:0;right:0;height:2px;
+    background:linear-gradient(90deg, transparent, var(--pitch), transparent);
+    opacity:0;transition:opacity 0.2s;
+  }
+  .mkt:hover::before{opacity:1}
+
+  .mkt-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .mkt-cat{
+    font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.18em;
+    color:rgba(244,241,230,0.5);text-transform:uppercase;
+    padding:3px 7px;border-radius:4px;background:rgba(255,255,255,0.04);
+  }
+  .mkt-cat.live{color:var(--crimson);background:rgba(255,51,85,0.1)}
+  .mkt-time{
+    font-family:'JetBrains Mono',monospace;font-size:10px;color:rgba(244,241,230,0.5);
+    display:flex;align-items:center;gap:5px;
+  }
+
+  .mkt-teams{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .mkt-teams .fl{font-size:24px;line-height:1}
+  .mkt-teams .nm{font-family:'Manrope',sans-serif;font-size:14.5px;font-weight:700;color:var(--bone);letter-spacing:-0.01em}
+  .mkt-teams .vsmini{font-family:'JetBrains Mono',monospace;font-size:9px;color:rgba(244,241,230,0.4);margin:0 2px}
+
+  .mkt-q{font-family:'Manrope',sans-serif;font-size:13px;color:rgba(244,241,230,0.75);line-height:1.4;margin-bottom:14px;font-weight:500;letter-spacing:-0.005em}
+
+  .mkt-bars{display:flex;flex-direction:column;gap:7px;margin-bottom:14px}
+  .bar-row{display:flex;align-items:center;gap:8px}
+  .bar-lbl{font-family:'JetBrains Mono',monospace;font-size:10px;color:rgba(244,241,230,0.55);width:38px;font-weight:500}
+  .bar-track{flex:1;height:7px;background:rgba(255,255,255,0.05);border-radius:3px;overflow:hidden;position:relative}
+  .bar-fill{height:100%;border-radius:3px;position:relative}
+  .bar-fill.yes{background:linear-gradient(90deg, var(--pitch-deep), var(--pitch))}
+  .bar-fill.no{background:linear-gradient(90deg, #5a1525, var(--crimson))}
+  .bar-val{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--bone);font-weight:700;width:42px;text-align:right}
+
+  .mkt-foot{
+    display:flex;align-items:center;justify-content:space-between;
+    padding-top:12px;border-top:1px solid var(--chalk);
+  }
+  .mkt-foot .vol{display:flex;flex-direction:column;gap:1px}
+  .mkt-foot .vol .l{font-family:'JetBrains Mono',monospace;font-size:8.5px;color:rgba(244,241,230,0.4);letter-spacing:0.14em;text-transform:uppercase}
+  .mkt-foot .vol .v{font-family:'Bebas Neue',sans-serif;font-size:18px;color:var(--bone);letter-spacing:0.02em}
+  .mkt-foot .vol .v span{color:var(--pitch);font-size:11px;font-family:'JetBrains Mono',monospace;font-weight:700;margin-left:3px}
+  .btn-bet{
+    background:transparent;border:1px solid var(--pitch);color:var(--pitch);
+    padding:8px 14px;border-radius:7px;
+    font-family:'Manrope',sans-serif;font-weight:700;font-size:11.5px;letter-spacing:0.02em;
+    cursor:pointer;transition:all 0.15s;
+  }
+  .btn-bet:hover{background:var(--pitch);color:#000}
+
+  /* ===== TWO-COL: ACTIVE BETS + LEADERBOARD ===== */
+  .two-col{display:grid;grid-template-columns:1.4fr 1fr;gap:22px;margin-top:36px}
+
+  .panel{
+    background:linear-gradient(180deg, rgba(15,36,24,0.55), rgba(8,17,11,0.55));
+    border:1px solid var(--chalk);border-radius:16px;
+    padding:22px;
+  }
+  .panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+  .panel-head h3{
+    font-family:'Archivo Black',sans-serif;font-size:18px;letter-spacing:-0.01em;color:var(--bone);
+  }
+  .panel-head .all{
+    font-family:'JetBrains Mono',monospace;font-size:10px;color:rgba(244,241,230,0.5);text-decoration:none;
+    letter-spacing:0.1em;text-transform:uppercase;
+  }
+  .panel-head .all:hover{color:var(--pitch)}
+
+  /* Active bets list */
+  .bet-row{
+    display:grid;grid-template-columns:auto 1fr auto auto;gap:14px;align-items:center;
+    padding:13px 0;border-bottom:1px solid var(--chalk);
+  }
+  .bet-row:last-child{border-bottom:none}
+  .bet-flag{display:flex;align-items:center;gap:4px;font-size:18px;line-height:1}
+  .bet-info{min-width:0}
+  .bet-info .match{font-family:'Manrope',sans-serif;font-size:13px;font-weight:600;color:var(--bone);letter-spacing:-0.01em}
+  .bet-info .pos{font-family:'JetBrains Mono',monospace;font-size:10px;color:rgba(244,241,230,0.55);margin-top:3px;letter-spacing:0.05em}
+  .bet-info .pos .y{color:var(--pitch);font-weight:700}
+  .bet-info .pos .n{color:var(--crimson);font-weight:700}
+  .bet-pnl{text-align:right;font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:0.02em;line-height:1}
+  .bet-pnl.up{color:var(--pitch)}
+  .bet-pnl.down{color:var(--crimson)}
+  .bet-pnl .sub{font-family:'JetBrains Mono',monospace;font-size:9px;color:rgba(244,241,230,0.4);margin-top:3px;letter-spacing:0.1em}
+  .btn-sell{
+    background:rgba(255,255,255,0.04);border:1px solid var(--chalk);
+    color:rgba(244,241,230,0.7);padding:6px 12px;border-radius:6px;
+    font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;letter-spacing:0.1em;
+    cursor:pointer;transition:all 0.15s;
+  }
+  .btn-sell:hover{border-color:var(--gold);color:var(--gold)}
+
+  /* Leaderboard */
+  .lb-row{
+    display:grid;grid-template-columns:34px 1fr auto;gap:14px;align-items:center;
+    padding:11px 0;border-bottom:1px solid var(--chalk);
+  }
+  .lb-row:last-child{border-bottom:none}
+  .lb-rank{
+    font-family:'Bebas Neue',sans-serif;font-size:22px;color:rgba(244,241,230,0.4);
+    width:28px;text-align:center;letter-spacing:0.02em;
+  }
+  .lb-rank.gold{color:var(--gold);text-shadow:0 0 12px rgba(255,204,51,0.4)}
+  .lb-rank.silver{color:#d6d6d6}
+  .lb-rank.bronze{color:#cd7f32}
+  .lb-user{display:flex;align-items:center;gap:10px;min-width:0}
+  .lb-ava{
+    width:32px;height:32px;border-radius:50%;flex-shrink:0;
+    background:linear-gradient(135deg, var(--pitch), var(--ice));
+    display:flex;align-items:center;justify-content:center;
+    font-family:'Archivo Black',sans-serif;font-size:13px;color:#000;
+  }
+  .lb-name{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--bone);font-weight:700}
+  .lb-wr{font-family:'JetBrains Mono',monospace;font-size:9.5px;color:rgba(244,241,230,0.45);margin-top:2px;letter-spacing:0.06em}
+  .lb-win{text-align:right;font-family:'Bebas Neue',sans-serif;font-size:18px;color:var(--pitch);letter-spacing:0.02em;line-height:1}
+  .lb-win span{font-family:'JetBrains Mono',monospace;font-size:9px;color:rgba(244,241,230,0.4);display:block;margin-top:2px;letter-spacing:0.1em}
+
+  /* ===== PORTFOLIO STRIP ===== */
+  .portfolio{
+    display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:36px;
+  }
+  .stat-card{
+    padding:20px 22px;border-radius:14px;border:1px solid var(--chalk);
+    background:rgba(8,17,11,0.7);position:relative;overflow:hidden;
+  }
+  .stat-card .l{font-family:'JetBrains Mono',monospace;font-size:9.5px;color:rgba(244,241,230,0.5);letter-spacing:0.2em;text-transform:uppercase}
+  .stat-card .v{font-family:'Bebas Neue',sans-serif;font-size:38px;color:var(--bone);letter-spacing:0.01em;margin-top:8px;line-height:1}
+  .stat-card .v small{font-size:18px;color:rgba(244,241,230,0.5);font-family:'Manrope',sans-serif;font-weight:600;margin-left:6px;letter-spacing:0}
+  .stat-card .chg{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;margin-top:8px;color:var(--pitch)}
+  .stat-card .chg.red{color:var(--crimson)}
+  .stat-card .spark{position:absolute;right:18px;bottom:18px;opacity:0.85}
+
+  /* ===== TOKEN STRIP ===== */
+  .token-card{
+    margin-top:28px;border-radius:18px;
+    background:
+      linear-gradient(135deg, rgba(255,204,51,0.1), transparent 50%),
+      linear-gradient(225deg, rgba(0,255,133,0.08), transparent 50%),
+      #0a1409;
+    border:1px solid var(--chalk);
+    padding:30px;
+    display:grid;grid-template-columns:1.2fr 1fr 0.8fr;gap:32px;align-items:center;
+    position:relative;overflow:hidden;
+  }
+  .token-card::before{
+    content:"$BALL";position:absolute;right:-30px;bottom:-40px;
+    font-family:'Archivo Black',sans-serif;font-size:200px;
+    color:rgba(0,255,133,0.04);letter-spacing:-0.04em;line-height:0.9;
+  }
+  .token-left{position:relative;z-index:2}
+  .token-left .tag{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--gold);letter-spacing:0.22em;text-transform:uppercase;font-weight:700}
+  .token-left h3{font-family:'Archivo Black',sans-serif;font-size:32px;color:var(--bone);margin:8px 0 12px;letter-spacing:-0.02em;line-height:1}
+  .token-left p{font-family:'Manrope',sans-serif;font-size:13px;color:rgba(244,241,230,0.6);line-height:1.55;margin-bottom:18px;max-width:340px}
+  .token-actions{display:flex;gap:10px}
+
+  .token-chart{position:relative;z-index:2;height:120px}
+  .token-stats{position:relative;z-index:2;display:flex;flex-direction:column;gap:14px}
+  .token-stats .ts{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:12px;border-bottom:1px solid var(--chalk)}
+  .token-stats .ts:last-child{border-bottom:none;padding-bottom:0}
+  .token-stats .ts .l{font-family:'JetBrains Mono',monospace;font-size:9.5px;color:rgba(244,241,230,0.5);letter-spacing:0.15em;text-transform:uppercase}
+  .token-stats .ts .v{font-family:'Bebas Neue',sans-serif;font-size:20px;color:var(--bone);letter-spacing:0.02em}
+  .token-stats .ts .v.green{color:var(--pitch)}
+
+  /* ===== MOBILE ===== */
+  @media (max-width: 1100px){
+    .markets{grid-template-columns:repeat(2,1fr)}
+    .two-col{grid-template-columns:1fr}
+    .portfolio{grid-template-columns:repeat(2,1fr)}
+    .token-card{grid-template-columns:1fr;gap:20px}
+  }
+  @media (max-width: 760px){
+    .app{grid-template-columns:1fr}
+    aside{
+      position:fixed;bottom:0;left:0;right:0;top:auto;height:auto;width:100%;
+      flex-direction:row;border-right:none;border-top:1px solid var(--chalk);
+      padding:10px 8px;z-index:50;backdrop-filter:blur(20px);
+    }
+    .brand,.price-pill,.nav-divider,.wallet-card{display:none}
+    nav{flex-direction:row;justify-content:space-around;width:100%;gap:0}
+    nav a{flex-direction:column;gap:4px;padding:8px 6px;font-size:9px;letter-spacing:0.1em;text-transform:uppercase;font-weight:700}
+    nav a span:not(.ico):not(.badge):not(.count){display:block;font-size:9px}
+    nav a .badge,nav a .count{display:none}
+    nav a.active::before{display:none}
+    nav a.active{background:rgba(0,255,133,0.1)}
+    main{padding:18px 16px 100px;width:100%}
+    .topbar{flex-wrap:wrap}
+    .top-stat{display:none}
+    .btn-connect{margin-left:0}
+    .matchup{grid-template-columns:1fr;text-align:center;gap:14px}
+    .team.right{justify-content:center}
+    .team.right .meta{text-align:center}
+    .team{flex-direction:column;text-align:center}
+    .hero-meta{margin-left:0;flex-wrap:wrap}
+    .markets{grid-template-columns:1fr}
+    .portfolio{grid-template-columns:1fr 1fr}
+    .section-head{flex-direction:column;align-items:flex-start;gap:10px}
+    .section-head h2{font-size:22px}
+    .filters{flex-wrap:wrap}
+    .odds-row{grid-template-columns:1fr}
+    .hero{padding:22px}
+    .team .meta .name{font-size:32px}
+  }
+
+  /* Reveal animation */
+  .reveal{opacity:0;transform:translateY(12px);animation:reveal 0.7s ease forwards}
+  @keyframes reveal{to{opacity:1;transform:none}}
+  .d1{animation-delay:0.05s}.d2{animation-delay:0.12s}.d3{animation-delay:0.2s}.d4{animation-delay:0.28s}.d5{animation-delay:0.36s}
+
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- =================== SIDEBAR =================== -->
+  <aside>
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div class="brand-text">
+        <div class="one">$BALL<span>.</span></div>
+        <div class="two">ARENA · SOLANA</div>
+      </div>
+    </div>
+
+    <div class="price-pill">
+      <div class="label">$BALL / USD</div>
+      <div class="val">$0.0421</div>
+      <div class="chg">▲ +18.4%  24H</div>
+    </div>
+
+    <nav>
+      <a href="#" class="active">
+        <span class="ico">⚽</span> Live Markets
+        <span class="badge">42</span>
+      </a>
+      <a href="#">
+        <span class="ico">📅</span> Upcoming
+        <span class="count">128</span>
+      </a>
+      <a href="#">
+        <span class="ico">🎯</span> My Bets
+        <span class="count">7</span>
+      </a>
+      <a href="#">
+        <span class="ico">＋</span> Create Market
+      </a>
+      <div class="nav-divider"></div>
+      <a href="#">
+        <span class="ico">🏆</span> Leaderboard
+      </a>
+      <a href="#">
+        <span class="ico">📊</span> Portfolio
+      </a>
+      <a href="#">
+        <span class="ico">◎</span> $BALL Token
+      </a>
+      <a href="#">
+        <span class="ico">⚙</span> Settings
+      </a>
+    </nav>
+
+    <div class="wallet-card">
+      <div class="wallet-dot"></div>
+      <div class="wallet-info">
+        <div class="addr">7xKqW...j92F</div>
+        <div class="net">PHANTOM · MAINNET</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- =================== MAIN =================== -->
+  <main>
+
+    <!-- TOPBAR -->
+    <div class="topbar reveal d1">
+      <div class="search">
+        <input placeholder="Search matches, players, markets…" />
+      </div>
+      <div class="top-stat">
+        <span class="lbl">TVL</span>
+        <span class="num green">12.4M</span>
+      </div>
+      <div class="top-stat">
+        <span class="lbl">24H VOL</span>
+        <span class="num">2.81M</span>
+      </div>
+      <button class="btn-connect">
+        <span class="dot"></span> 8,420.51 $BALL
+      </button>
+    </div>
+
+    <!-- =================== HERO =================== -->
+    <section class="hero reveal d2">
+      <div class="hero-tag"><span class="blink"></span> FEATURED · KICKOFF IN 18H 22M</div>
+
+      <div class="matchup">
+        <div class="team">
+          <div class="flag">🇧🇷</div>
+          <div class="meta">
+            <div class="name">BRAZIL</div>
+            <div class="rank">FIFA #1 · GROUP G</div>
+          </div>
+        </div>
+
+        <div class="vs">
+          <div class="v">VS</div>
+          <div class="stage">QUARTERFINAL · LUSAIL</div>
+        </div>
+
+        <div class="team right">
+          <div class="meta">
+            <div class="name">ARGENTINA</div>
+            <div class="rank">FIFA #2 · GROUP H</div>
+          </div>
+          <div class="flag">🇦🇷</div>
+        </div>
+      </div>
+
+      <div class="odds-row">
+        <div class="odd-card">
+          <div class="side">
+            <div class="who">BRAZIL WINS</div>
+            <div class="pct green">47%</div>
+          </div>
+          <div class="pay">PAYS<b>2.13×</b></div>
+        </div>
+        <div class="odd-card">
+          <div class="side">
+            <div class="who">DRAW</div>
+            <div class="pct gold">21%</div>
+          </div>
+          <div class="pay">PAYS<b>4.76×</b></div>
+        </div>
+        <div class="odd-card">
+          <div class="side">
+            <div class="who">ARGENTINA WINS</div>
+            <div class="pct ice">32%</div>
+          </div>
+          <div class="pay">PAYS<b>3.12×</b></div>
+        </div>
+      </div>
+
+      <div class="hero-actions">
+        <button class="btn-primary">PLACE BET NOW <span class="arrow">→</span></button>
+        <button class="btn-ghost">View 14 sub-markets</button>
+        <div class="hero-meta">
+          <div class="m"><span class="l">VOLUME</span><span class="v">847K <small style="color:var(--pitch);font-size:14px;font-family:'JetBrains Mono',monospace">$BALL</small></span></div>
+          <div class="m"><span class="l">TRADERS</span><span class="v">2,184</span></div>
+          <div class="m"><span class="l">PRIZE POOL</span><span class="v gold">$34.7K</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================== LIVE MARKETS =================== -->
+    <div class="section-head reveal d3">
+      <div>
+        <h2>LIVE MARKETS</h2>
+        <div class="sub" style="margin-top:8px;margin-left:22px">42 markets · trading now</div>
+      </div>
+      <div class="filters">
+        <button class="on">ALL</button>
+        <button>WINNERS</button>
+        <button>SCORERS</button>
+        <button>PROPS</button>
+        <button>O/U</button>
+      </div>
+    </div>
+
+    <div class="markets">
+      <!-- MKT 1 -->
+      <article class="mkt reveal d3">
+        <div class="mkt-head">
+          <span class="mkt-cat live">● LIVE · 67'</span>
+          <span class="mkt-time">⏱ 23m left</span>
+        </div>
+        <div class="mkt-teams">
+          <span class="fl">🇫🇷</span><span class="nm">FRA</span>
+          <span class="vsmini">VS</span>
+          <span class="fl">🇩🇪</span><span class="nm">GER</span>
+        </div>
+        <div class="mkt-q">Will Mbappé score before full-time?</div>
+        <div class="mkt-bars">
+          <div class="bar-row">
+            <span class="bar-lbl">YES</span>
+            <div class="bar-track"><div class="bar-fill yes" style="width:64%"></div></div>
+            <span class="bar-val">64¢</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-lbl">NO</span>
+            <div class="bar-track"><div class="bar-fill no" style="width:36%"></div></div>
+            <span class="bar-val">36¢</span>
+          </div>
+        </div>
+        <div class="mkt-foot">
+          <div class="vol"><span class="l">VOL</span><span class="v">218K<span>$BALL</span></span></div>
+          <button class="btn-bet">TRADE</button>
+        </div>
+      </article>
+
+      <!-- MKT 2 -->
+      <article class="mkt reveal d3">
+        <div class="mkt-head">
+          <span class="mkt-cat">TOTAL GOALS</span>
+          <span class="mkt-time">⏱ 18h 22m</span>
+        </div>
+        <div class="mkt-teams">
+          <span class="fl">🇧🇷</span><span class="nm">BRA</span>
+          <span class="vsmini">VS</span>
+          <span class="fl">🇦🇷</span><span class="nm">ARG</span>
+        </div>
+        <div class="mkt-q">Total goals scored — Over / Under 2.5</div>
+        <div class="mkt-bars">
+          <div class="bar-row">
+            <span class="bar-lbl">OVER</span>
+            <div class="bar-track"><div class="bar-fill yes" style="width:58%"></div></div>
+            <span class="bar-val">58¢</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-lbl">UNDER</span>
+            <div class="bar-track"><div class="bar-fill no" style="width:42%"></div></div>
+            <span class="bar-val">42¢</span>
+          </div>
+        </div>
+        <div class="mkt-foot">
+          <div class="vol"><span class="l">VOL</span><span class="v">412K<span>$BALL</span></span></div>
+          <button class="btn-bet">TRADE</button>
+        </div>
+      </article>
+
+      <!-- MKT 3 -->
+      <article class="mkt reveal d4">
+        <div class="mkt-head">
+          <span class="mkt-cat">PLAYER PROP</span>
+          <span class="mkt-time">⏱ 2d 4h</span>
+        </div>
+        <div class="mkt-teams">
+          <span class="fl">🏴󠁧󠁢󠁥󠁮󠁧󠁿</span><span class="nm">ENG</span>
+          <span class="vsmini">VS</span>
+          <span class="fl">🇪🇸</span><span class="nm">ESP</span>
+        </div>
+        <div class="mkt-q">Will Bellingham assist or score?</div>
+        <div class="mkt-bars">
+          <div class="bar-row">
+            <span class="bar-lbl">YES</span>
+            <div class="bar-track"><div class="bar-fill yes" style="width:71%"></div></div>
+            <span class="bar-val">71¢</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-lbl">NO</span>
+            <div class="bar-track"><div class="bar-fill no" style="width:29%"></div></div>
+            <span class="bar-val">29¢</span>
+          </div>
+        </div>
+        <div class="mkt-foot">
+          <div class="vol"><span class="l">VOL</span><span class="v">94K<span>$BALL</span></span></div>
+          <button class="btn-bet">TRADE</button>
+        </div>
+      </article>
+
+      <!-- MKT 4 -->
+      <article class="mkt reveal d4">
+        <div class="mkt-head">
+          <span class="mkt-cat">SPECIAL</span>
+          <span class="mkt-time">⏱ 6d 11h</span>
+        </div>
+        <div class="mkt-teams">
+          <span class="fl">🇳🇴</span><span class="nm">HAALAND</span>
+        </div>
+        <div class="mkt-q">Haaland to score a hat-trick this matchweek?</div>
+        <div class="mkt-bars">
+          <div class="bar-row">
+            <span class="bar-lbl">YES</span>
+            <div class="bar-track"><div class="bar-fill yes" style="width:18%"></div></div>
+            <span class="bar-val">18¢</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-lbl">NO</span>
+            <div class="bar-track"><div class="bar-fill no" style="width:82%"></div></div>
+            <span class="bar-val">82¢</span>
+          </div>
+        </div>
+        <div class="mkt-foot">
+          <div class="vol"><span class="l">VOL</span><span class="v">66K<span>$BALL</span></span></div>
+          <button class="btn-bet">TRADE</button>
+        </div>
+      </article>
+
+      <!-- MKT 5 -->
+      <article class="mkt reveal d4">
+        <div class="mkt-head">
+          <span class="mkt-cat">WINNER</span>
+          <span class="mkt-time">⏱ 3d 1h</span>
+        </div>
+        <div class="mkt-teams">
+          <span class="fl">🇵🇹</span><span class="nm">POR</span>
+          <span class="vsmini">VS</span>
+          <span class="fl">🇳🇱</span><span class="nm">NED</span>
+        </div>
+        <div class="mkt-q">Match Winner — Portugal vs Netherlands</div>
+        <div class="mkt-bars">
+          <div class="bar-row">
+            <span class="bar-lbl">POR</span>
+            <div class="bar-track"><div class="bar-fill yes" style="width:44%"></div></div>
+            <span class="bar-val">44¢</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-lbl">NED</span>
+            <div class="bar-track"><div class="bar-fill no" style="width:56%"></div></div>
+            <span class="bar-val">56¢</span>
+          </div>
+        </div>
+        <div class="mkt-foot">
+          <div class="vol"><span class="l">VOL</span><span class="v">189K<span>$BALL</span></span></div>
+          <button class="btn-bet">TRADE</button>
+        </div>
+      </article>
+
+      <!-- MKT 6 -->
+      <article class="mkt reveal d5">
+        <div class="mkt-head">
+          <span class="mkt-cat">TOURNAMENT</span>
+          <span class="mkt-time">⏱ 24d</span>
+        </div>
+        <div class="mkt-teams">
+          <span class="fl">🏆</span><span class="nm">WORLD CUP 2026</span>
+        </div>
+        <div class="mkt-q">Will Argentina win back-to-back World Cups?</div>
+        <div class="mkt-bars">
+          <div class="bar-row">
+            <span class="bar-lbl">YES</span>
+            <div class="bar-track"><div class="bar-fill yes" style="width:14%"></div></div>
+            <span class="bar-val">14¢</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-lbl">NO</span>
+            <div class="bar-track"><div class="bar-fill no" style="width:86%"></div></div>
+            <span class="bar-val">86¢</span>
+          </div>
+        </div>
+        <div class="mkt-foot">
+          <div class="vol"><span class="l">VOL</span><span class="v">1.2M<span>$BALL</span></span></div>
+          <button class="btn-bet">TRADE</button>
+        </div>
+      </article>
+    </div>
+
+    <!-- =================== TWO COLUMN =================== -->
+    <div class="two-col">
+
+      <!-- ACTIVE BETS -->
+      <div class="panel reveal d4">
+        <div class="panel-head">
+          <h3>MY ACTIVE BETS</h3>
+          <a href="#" class="all">VIEW ALL →</a>
+        </div>
+
+        <div class="bet-row">
+          <div class="bet-flag">🇧🇷 🇦🇷</div>
+          <div class="bet-info">
+            <div class="match">Brazil to win vs Argentina</div>
+            <div class="pos">POS <span class="y">YES</span> · 500 $BALL @ 0.47</div>
+          </div>
+          <div class="bet-pnl up">+128 <div class="sub">$BALL</div></div>
+          <button class="btn-sell">SELL</button>
+        </div>
+
+        <div class="bet-row">
+          <div class="bet-flag">🇫🇷 🇩🇪</div>
+          <div class="bet-info">
+            <div class="match">Mbappé to score before FT</div>
+            <div class="pos">POS <span class="y">YES</span> · 1,000 $BALL @ 0.52</div>
+          </div>
+          <div class="bet-pnl up">+243 <div class="sub">$BALL</div></div>
+          <button class="btn-sell">SELL</button>
+        </div>
+
+        <div class="bet-row">
+          <div class="bet-flag">🇵🇹 🇳🇱</div>
+          <div class="bet-info">
+            <div class="match">Over 2.5 goals — POR vs NED</div>
+            <div class="pos">POS <span class="n">NO</span> · 800 $BALL @ 0.41</div>
+          </div>
+          <div class="bet-pnl down">−96 <div class="sub">$BALL</div></div>
+          <button class="btn-sell">SELL</button>
+        </div>
+
+        <div class="bet-row">
+          <div class="bet-flag">🇳🇴</div>
+          <div class="bet-info">
+            <div class="match">Haaland hat-trick this week</div>
+            <div class="pos">POS <span class="y">YES</span> · 250 $BALL @ 0.18</div>
+          </div>
+          <div class="bet-pnl up">+38 <div class="sub">$BALL</div></div>
+          <button class="btn-sell">SELL</button>
+        </div>
+
+        <div class="bet-row">
+          <div class="bet-flag">🏴󠁧󠁢󠁥󠁮󠁧󠁿 🇪🇸</div>
+          <div class="bet-info">
+            <div class="match">Bellingham scores or assists</div>
+            <div class="pos">POS <span class="y">YES</span> · 600 $BALL @ 0.68</div>
+          </div>
+          <div class="bet-pnl up">+22 <div class="sub">$BALL</div></div>
+          <button class="btn-sell">SELL</button>
+        </div>
+      </div>
+
+      <!-- LEADERBOARD -->
+      <div class="panel reveal d5">
+        <div class="panel-head">
+          <h3>LEADERBOARD</h3>
+          <div class="filters">
+            <button class="on" style="padding:5px 10px;font-size:9.5px">WEEK</button>
+            <button style="padding:5px 10px;font-size:9.5px">WC</button>
+            <button style="padding:5px 10px;font-size:9.5px">ALL</button>
+          </div>
+        </div>
+
+        <div class="lb-row">
+          <div class="lb-rank gold">01</div>
+          <div class="lb-user">
+            <div class="lb-ava">M</div>
+            <div>
+              <div class="lb-name">midfield_maestro.sol</div>
+              <div class="lb-wr">WR 78% · 24 STREAK 🔥</div>
+            </div>
+          </div>
+          <div class="lb-win">+42.8K<span>$BALL</span></div>
+        </div>
+
+        <div class="lb-row">
+          <div class="lb-rank silver">02</div>
+          <div class="lb-user">
+            <div class="lb-ava" style="background:linear-gradient(135deg,var(--gold),var(--crimson))">G</div>
+            <div>
+              <div class="lb-name">goldenboot_gambler</div>
+              <div class="lb-wr">WR 71% · 12 STREAK</div>
+            </div>
+          </div>
+          <div class="lb-win">+31.4K<span>$BALL</span></div>
+        </div>
+
+        <div class="lb-row">
+          <div class="lb-rank bronze">03</div>
+          <div class="lb-user">
+            <div class="lb-ava" style="background:linear-gradient(135deg,var(--crimson),var(--gold))">T</div>
+            <div>
+              <div class="lb-name">tiki_taka_trader</div>
+              <div class="lb-wr">WR 69% · 8 STREAK</div>
+            </div>
+          </div>
+          <div class="lb-win">+28.1K<span>$BALL</span></div>
+        </div>
+
+        <div class="lb-row">
+          <div class="lb-rank">04</div>
+          <div class="lb-user">
+            <div class="lb-ava" style="background:linear-gradient(135deg,var(--ice),var(--pitch))">N</div>
+            <div>
+              <div class="lb-name">nutmeg_nakamoto</div>
+              <div class="lb-wr">WR 66% · 5 STREAK</div>
+            </div>
+          </div>
+          <div class="lb-win">+21.9K<span>$BALL</span></div>
+        </div>
+
+        <div class="lb-row">
+          <div class="lb-rank">05</div>
+          <div class="lb-user">
+            <div class="lb-ava" style="background:linear-gradient(135deg,#9b6cff,var(--ice))">V</div>
+            <div>
+              <div class="lb-name">var_review.sol</div>
+              <div class="lb-wr">WR 64% · 3 STREAK</div>
+            </div>
+          </div>
+          <div class="lb-win">+18.6K<span>$BALL</span></div>
+        </div>
+
+        <div class="lb-row">
+          <div class="lb-rank">06</div>
+          <div class="lb-user">
+            <div class="lb-ava" style="background:linear-gradient(135deg,var(--pitch),var(--gold))">P</div>
+            <div>
+              <div class="lb-name">penalty_king_42</div>
+              <div class="lb-wr">WR 61% · 2 STREAK</div>
+            </div>
+          </div>
+          <div class="lb-win">+14.2K<span>$BALL</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================== PORTFOLIO STRIP =================== -->
+    <div class="section-head reveal d4">
+      <div>
+        <h2>YOUR PORTFOLIO</h2>
+        <div class="sub" style="margin-top:8px;margin-left:22px">7 active · 52 settled</div>
+      </div>
+      <div class="filters">
+        <button>24H</button>
+        <button class="on">7D</button>
+        <button>30D</button>
+        <button>ALL</button>
+      </div>
+    </div>
+
+    <div class="portfolio">
+      <div class="stat-card reveal d4">
+        <div class="l">TOTAL INVESTED</div>
+        <div class="v">12,840<small>$BALL</small></div>
+        <div class="chg">≈ $540.74 USD</div>
+        <svg class="spark" width="80" height="32" viewBox="0 0 80 32">
+          <path d="M0,22 L12,18 L24,24 L36,14 L48,16 L60,8 L72,10 L80,4" stroke="#00ff85" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <div class="stat-card reveal d5">
+        <div class="l">TOTAL WINNINGS</div>
+        <div class="v">+4,217<small>$BALL</small></div>
+        <div class="chg">▲ +32.8% PROFIT</div>
+        <svg class="spark" width="80" height="32" viewBox="0 0 80 32">
+          <path d="M0,28 L12,22 L24,24 L36,16 L48,18 L60,10 L72,6 L80,2" stroke="#ffcc33" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <div class="stat-card reveal d5">
+        <div class="l">WIN RATE</div>
+        <div class="v">62.4<small>%</small></div>
+        <div class="chg">38 W · 23 L · 1 PUSH</div>
+        <svg class="spark" width="44" height="44" viewBox="0 0 44 44" style="bottom:14px">
+          <circle cx="22" cy="22" r="18" stroke="rgba(255,255,255,0.08)" stroke-width="4" fill="none"/>
+          <circle cx="22" cy="22" r="18" stroke="#00ff85" stroke-width="4" fill="none"
+            stroke-dasharray="113" stroke-dashoffset="42.5" transform="rotate(-90 22 22)" stroke-linecap="round"/>
+        </svg>
+      </div>
+
+      <div class="stat-card reveal d5">
+        <div class="l">LONGEST STREAK</div>
+        <div class="v">9<small>WINS</small></div>
+        <div class="chg">PERSONAL BEST 🔥</div>
+        <svg class="spark" width="80" height="32" viewBox="0 0 80 32">
+          <rect x="2"  y="22" width="6" height="8"  fill="#00ff85" rx="1"/>
+          <rect x="12" y="18" width="6" height="12" fill="#00ff85" rx="1"/>
+          <rect x="22" y="14" width="6" height="16" fill="#00ff85" rx="1"/>
+          <rect x="32" y="10" width="6" height="20" fill="#00ff85" rx="1"/>
+          <rect x="42" y="6"  width="6" height="24" fill="#ffcc33" rx="1"/>
+          <rect x="52" y="20" width="6" height="10" fill="#ff3355" rx="1" opacity="0.5"/>
+          <rect x="62" y="16" width="6" height="14" fill="#00ff85" rx="1"/>
+          <rect x="72" y="12" width="6" height="18" fill="#00ff85" rx="1"/>
+        </svg>
+      </div>
+    </div>
+
+    <!-- =================== TOKEN CARD =================== -->
+    <div class="token-card reveal d5">
+      <div class="token-left">
+        <div class="tag">◎ SOLANA · SPL TOKEN</div>
+        <h3>$BALL — the<br/>fuel of the arena.</h3>
+        <p>Hold $BALL to place bets, create markets, and earn liquidity rewards. Stake for boosted payouts and zero protocol fees on every trade.</p>
+        <div class="token-actions">
+          <button class="btn-primary" style="padding:12px 20px;font-size:13px">BUY $BALL <span class="arrow">→</span></button>
+          <button class="btn-ghost" style="padding:12px 18px;font-size:12px">STAKE FOR BOOST</button>
+        </div>
+      </div>
+
+      <div class="token-chart">
+        <svg viewBox="0 0 320 120" width="100%" height="100%" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="ch" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#00ff85" stop-opacity="0.5"/>
+              <stop offset="100%" stop-color="#00ff85" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <path d="M0,90 L20,82 L40,88 L60,72 L80,78 L100,64 L120,70 L140,52 L160,58 L180,44 L200,48 L220,32 L240,38 L260,24 L280,28 L300,14 L320,18 L320,120 L0,120 Z" fill="url(#ch)"/>
+          <path d="M0,90 L20,82 L40,88 L60,72 L80,78 L100,64 L120,70 L140,52 L160,58 L180,44 L200,48 L220,32 L240,38 L260,24 L280,28 L300,14 L320,18" stroke="#00ff85" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+          <circle cx="320" cy="18" r="4" fill="#00ff85"/>
+          <circle cx="320" cy="18" r="8" fill="#00ff85" opacity="0.3"/>
+        </svg>
+      </div>
+
+      <div class="token-stats">
+        <div class="ts"><span class="l">PRICE</span><span class="v">$0.0421</span></div>
+        <div class="ts"><span class="l">24H</span><span class="v green">+18.4%</span></div>
+        <div class="ts"><span class="l">MARKET CAP</span><span class="v">$4.21M</span></div>
+        <div class="ts"><span class="l">HOLDERS</span><span class="v">12,847</span></div>
+        <div class="ts"><span class="l">BONDING</span><span class="v">87%</span></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+</body>
+</html>
